@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>ラインと骨格の Q&amp;A</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+/* 構成：スマホで片手で使う 1 列。ログインの画面と、質問の画面（上に質問欄と例、下に答え。新しいものが上） */
+:root{
+  --bg:#f5f8f8; --paper:#ffffff; --ink:#17262a; --ink-2:#44555a; --muted:#6a7a7f; --rule:#d5dfe0;
+  --accent:#0d5c63; --accent-ink:#ffffff; --soft:#e9f1f1; --warn:#8a5a00; --warn-bg:#fbf3e3; --err:#a3302a; --err-bg:#fbeceb;
+  --f:"BIZ UDPGothic","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#101a1c; --paper:#172427; --ink:#e3ecec; --ink-2:#b9c9ca; --muted:#8fa3a5; --rule:#2c3d40;
+  --accent:#5fb8be; --accent-ink:#0b1c1e; --soft:#1d2e31; --warn:#e7c27a; --warn-bg:#2d2615; --err:#f0928b; --err-bg:#331b1a; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f);font-size:16px;line-height:1.7}
+.wrap{max-width:720px;margin:0 auto;padding-inline:16px;padding-block:20px 48px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;line-height:1.4;margin:0}
+h2{font-size:17px;margin:0 0 8px}
+.lead{margin:4px 0 0;color:var(--ink-2);font-size:14.5px}
+.card{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:4px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+textarea{min-height:96px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.count{font-size:13px;color:var(--muted);margin-left:auto}
+button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--accent);background:var(--paper);color:var(--accent);padding:8px 16px;min-height:44px}
+button.primary{background:var(--accent);color:var(--accent-ink);font-weight:700}
+button.link{border:none;background:none;padding:4px 0;min-height:auto;text-decoration:underline;font-size:14px}
+button:disabled{opacity:.5;cursor:default}
+.examples{display:flex;flex-direction:column;gap:8px}
+.examples button{text-align:left;border-radius:10px;line-height:1.5;font-size:14.5px}
+.status{font-size:13.5px;color:var(--ink-2)}
+.msg{border-radius:8px;padding:10px 12px;font-size:14.5px}
+.msg.err{background:var(--err-bg);color:var(--err)}
+.msg.wait,.msg.info{background:var(--soft)}
+.qa{display:flex;flex-direction:column;gap:12px}
+.item{background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 16px}
+.item .q{font-weight:700;color:var(--accent);margin:0 0 6px}
+.item .a{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
+.item .a a{color:var(--accent)}
+.item .t{font-size:12px;color:var(--muted);margin-top:6px;display:flex;gap:12px;align-items:center}
+.note{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13.5px;margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ラインと骨格の Q&amp;A</h1>
+    <p class="lead">固定カメラ（Ruka）で撮った日本チームの練習の、滑走ライン・骨格の数値について、AI が答えます。AI には数値だけを渡していて、映像は見えていません。</p>
+  </header>
+
+  <div id="msg" aria-live="polite"></div>
+
+  <!-- ログイン -->
+  <section class="card" id="login" hidden aria-label="ログイン">
+    <h2>ログイン</h2>
+    <div><label for="email">メールアドレス</label><input id="email" type="email" autocomplete="username" inputmode="email"></div>
+    <div><label for="pw">パスワード</label><input id="pw" type="password" autocomplete="current-password"></div>
+    <button class="primary" id="doLogin" type="button">ログイン</button>
+    <p class="status" style="margin:0">一度ログインすると、この端末では 30 日間そのまま使えます。</p>
+    <button class="link" id="toSetup" type="button">初めての方・パスワードを忘れた方</button>
+  </section>
+
+  <!-- 初めて・パスワードを決め直す -->
+  <section class="card" id="setup" hidden aria-label="パスワードを決める">
+    <h2>パスワードを決める</h2>
+    <p class="status" style="margin:0">管理者が登録したメールアドレスに、6 桁の確認コードを送ります。</p>
+    <div><label for="semail">メールアドレス</label><input id="semail" type="email" autocomplete="username" inputmode="email"></div>
+    <button id="sendCode" type="button">確認コードを送る</button>
+    <div><label for="code">確認コード（6 桁）</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+    <div><label for="npw">新しいパスワード（8 文字以上）</label><input id="npw" type="password" autocomplete="new-password"></div>
+    <button class="primary" id="doRegister" type="button">パスワードを決めて入る</button>
+    <button class="link" id="toLogin" type="button">ログインに戻る</button>
+  </section>
+
+  <!-- 質問 -->
+  <div id="main" hidden>
+    <p class="note">AI の答えは、ページの数値を探す手がかりです。滑りの良し悪しや体の状態の判断は、コーチと管理者にお任せしています。数値は公開中のページで確かめてください。<br>質問と答えは、今後の解析の参考にするため、管理者が見られるよう記録しています。</p>
+
+    <section class="card" aria-label="質問">
+      <div class="row">
+        <span class="status" id="who"></span>
+        <button class="link" id="logout" type="button" style="margin-left:auto">ログアウト</button>
+      </div>
+      <div><label for="athlete">選手（選ぶと質問欄に入ります）</label><select id="athlete"><option value="">—</option></select></div>
+      <div>
+        <label for="question">質問</label>
+        <textarea id="question" maxlength="400" placeholder="例：J001 の左コブで、骨盤はどう傾いていましたか"></textarea>
+      </div>
+      <div class="row">
+        <button class="primary" id="send" type="button">質問する</button>
+        <span class="count" id="count">0 / 400</span>
+      </div>
+      <div class="status" id="usage" aria-live="polite"></div>
+      <div>
+        <div class="status" style="margin-bottom:6px">質問の例（押すとそのまま聞きます）</div>
+        <div class="examples" id="examples">
+          <button type="button">12/4 午後で、上から下まで滑った本はどれですか。コブの数も教えてください。</button>
+          <button type="button">J001 の左コブと右コブで、骨盤の傾きはどう違いましたか。</button>
+          <button type="button">J001 の 5 個目のコブを動画で見たいです。</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="qa" id="qa" aria-label="答え" style="margin-top:16px"></section>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var API = (window.QA_CONFIG || {}).API_URL || '';
+  var KEY = 'jmt_line_qa_login';
+  var $ = function (id) { return document.getElementById(id); };
+  var history = [];   // サーバーが返す h（続きの質問用。最大 3 往復を送る）
+  var busy = false;
+  var login = null;   // { token, until, name }
+
+  function load() {
+    try {
+      var v = JSON.parse(localStorage.getItem(KEY) || 'null');
+      return v && v.token && v.until > Date.now() ? v : null;
+    } catch (e) { return null; }
+  }
+  function save(v) { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) { /* 保存できない端末では毎回ログイン */ } }
+
+  function show(text, kind) {
+    var el = $('msg');
+    el.innerHTML = '';
+    if (!text) return;
+    var d = document.createElement('div');
+    d.className = 'msg ' + (kind || '');
+    d.textContent = text;
+    el.appendChild(d);
+  }
+  function view(name) {
+    $('login').hidden = name !== 'login';
+    $('setup').hidden = name !== 'setup';
+    $('main').hidden = name !== 'main';
+  }
+  function call(body) {
+    if (!API) return Promise.resolve({ ok: false, message: '質問の受け口がまだ設定されていません（管理者に連絡してください）' });
+    return fetch(API, { method: 'POST', body: JSON.stringify(body) })   // 本文は text/plain で送る（Apps Script の受け口に合わせる）
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, message: '通信できませんでした。電波のよいところで、もう一度お試しください' }; });
+  }
+  function lock(on) {
+    busy = on;
+    Array.prototype.forEach.call(document.querySelectorAll('button'), function (b) { if (!b.dataset.done) b.disabled = on; });   // 報告済みのボタンは押せないまま
+  }
+  function signedIn(r) {
+    login = { token: r.token, until: r.until, name: r.name };
+    save(login);
+    start();
+  }
+  function signedOut(text) {
+    login = null;
+    save(null);
+    history = [];
+    $('qa').innerHTML = '';
+    view('login');
+    show(text || '', text ? 'info' : '');
+  }
+
+  // 答えの中の URL だけをリンクにする（公開ページ claude.ai のものだけ。ほかは文字のまま）
+  function fillAnswer(el, text) {
+    var re = /https:\/\/claude\.ai\/[^\s）)」』、。]+/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var a = document.createElement('a');
+      a.href = m[0]; a.textContent = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      el.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    el.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function addItem(q, a) {
+    var item = document.createElement('article');
+    item.className = 'item';
+    var pq = document.createElement('p'); pq.className = 'q'; pq.textContent = 'Q. ' + q;
+    var pa = document.createElement('p'); pa.className = 'a'; fillAnswer(pa, a);
+    var pt = document.createElement('div'); pt.className = 't';
+    var tm = document.createElement('span');
+    tm.textContent = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    var rep = document.createElement('button'); rep.className = 'link'; rep.type = 'button'; rep.textContent = '答えがおかしいと報告';
+    rep.addEventListener('click', function () {
+      if (rep.dataset.done || rep.dataset.sending) return;
+      var what = window.prompt('どこが違うかを短く書いてください（ページの数値など）', '');
+      if (what === null) return;
+      rep.dataset.sending = '1';
+      rep.disabled = true;
+      call({ action: 'report', token: login && login.token, question: q, answer: a, what: what }).then(function (r) {
+        delete rep.dataset.sending;
+        if (r.ok) { rep.textContent = '報告しました'; rep.dataset.done = '1'; rep.disabled = true; }
+        else { rep.disabled = busy; afterError(r); }
+      });
+    });
+    pt.appendChild(tm); pt.appendChild(rep);
+    item.appendChild(pq); item.appendChild(pa); item.appendChild(pt);
+    $('qa').insertBefore(item, $('qa').firstChild);
+  }
+  function afterError(r) {
+    if (r.error === 'auth') { signedOut('ログインし直してください'); return; }
+    show(r.message || 'うまくいきませんでした', 'err');
+  }
+
+  function start() {
+    view('main');
+    $('who').textContent = (login.name || '') + ' でログイン中';
+    call({ action: 'status', token: login.token }).then(function (r) {
+      if (!r.ok) { afterError(r); return; }
+      show('');
+      if (typeof r.used === 'number') $('usage').textContent = '今日の質問（全体）：' + r.used + ' / ' + r.limit + ' 回';
+      var sel = $('athlete');
+      sel.length = 1;
+      (r.athletes || []).forEach(function (a) {
+        var o = document.createElement('option');
+        o.value = a.code; o.textContent = a.name;
+        sel.appendChild(o);
+      });
+    });
+  }
+
+  function ask(q) {
+    q = String(q || '').trim();
+    if (busy) return;
+    if (!q) { show('質問を入力してください', 'err'); $('question').focus(); return; }
+    lock(true);
+    show('AI が数値を引いて答えています（20〜60 秒ほど）', 'wait');
+    call({ action: 'ask', token: login.token, question: q, history: history.slice(-3) })
+      .then(function (r) {
+        if (!r.ok) { afterError(r); return; }
+        show('');
+        addItem(q, r.answer);
+        if (r.h) history.push(r.h);   // 画面に出した答えではなく、サーバーが返す h を送り返す決まり
+        if (typeof r.used === 'number') $('usage').textContent = '今日の質問（全体）：' + r.used + ' / ' + r.limit + ' 回';
+        $('question').value = '';
+        $('count').textContent = '0 / 400';
+      })
+      .then(function () { lock(false); });
+  }
+
+  $('doLogin').addEventListener('click', function () {
+    if (busy) return;
+    lock(true);
+    show('確かめています', 'wait');
+    call({ action: 'login', email: $('email').value, password: $('pw').value }).then(function (r) {
+      lock(false);
+      $('pw').value = '';
+      if (r.ok) signedIn(r); else show(r.message || 'ログインできませんでした', 'err');
+    });
+  });
+  $('toSetup').addEventListener('click', function () { $('semail').value = $('email').value; show(''); view('setup'); });
+  $('toLogin').addEventListener('click', function () { show(''); view('login'); });
+  $('sendCode').addEventListener('click', function () {
+    if (busy) return;
+    lock(true);
+    call({ action: 'code_request', email: $('semail').value }).then(function (r) {
+      lock(false);
+      show(r.message || '送れませんでした', r.ok ? 'info' : 'err');
+      if (r.ok) $('code').focus();
+    });
+  });
+  $('doRegister').addEventListener('click', function () {
+    if (busy) return;
+    lock(true);
+    call({ action: 'register', email: $('semail').value, code: $('code').value, password: $('npw').value }).then(function (r) {
+      lock(false);
+      $('npw').value = '';
+      if (r.ok) { $('code').value = ''; signedIn(r); } else show(r.message || 'うまくいきませんでした', 'err');
+    });
+  });
+  $('logout').addEventListener('click', function () {
+    var t = login && login.token;
+    signedOut('ログアウトしました');
+    if (t) call({ action: 'logout', token: t });
+  });
+  $('athlete').addEventListener('change', function () {
+    var v = $('athlete').value;
+    if (!v) return;
+    var q = $('question');
+    q.value = (q.value ? q.value + ' ' : '') + v + ' の';
+    $('athlete').value = '';
+    q.focus();
+    $('count').textContent = q.value.length + ' / 400';
+  });
+  $('send').addEventListener('click', function () { ask($('question').value); });
+  $('question').addEventListener('input', function () { $('count').textContent = $('question').value.length + ' / 400'; });
+  Array.prototype.forEach.call($('examples').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { $('question').value = b.textContent; ask(b.textContent); });
+  });
+
+  login = load();
+  if (login) start(); else view('login');
+})();
+</script>
+</body>
+</html>
