@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
 <style>
-/* 構成：スマホで片手で使う 1 列。ログインの画面と、質問の画面（上に質問欄と例、下に答え。新しいものが上） */
+/* 構成：スマホで片手で使う 1 列。ログインの画面と、会話の画面（上から古い順にやりとり、いちばん下に質問欄。続きの質問は前の 5 往復を覚えている） */
 :root{
   --bg:#f5f8f8; --paper:#ffffff; --ink:#17262a; --ink-2:#44555a; --muted:#6a7a7f; --rule:#d5dfe0;
   --accent:#0d5c63; --accent-ink:#ffffff; --soft:#e9f1f1; --warn:#8a5a00; --warn-bg:#fbf3e3; --err:#a3302a; --err-bg:#fbeceb;
@@ -40,7 +40,8 @@ button:disabled{opacity:.5;cursor:default}
 .examples{display:flex;flex-direction:column;gap:8px}
 .examples button{text-align:left;border-radius:10px;line-height:1.5;font-size:14.5px}
 .status{font-size:13.5px;color:var(--ink-2)}
-.msg{border-radius:8px;padding:10px 12px;font-size:14.5px}
+#msg{position:sticky;top:8px;z-index:2}
+.msg{box-shadow:0 2px 8px rgba(0,0,0,.18);border-radius:8px;padding:10px 12px;font-size:14.5px}
 .msg.err{background:var(--err-bg);color:var(--err)}
 .msg.wait,.msg.info{background:var(--soft)}
 .qa{display:flex;flex-direction:column;gap:12px}
@@ -49,6 +50,10 @@ button:disabled{opacity:.5;cursor:default}
 .item .a{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 .item .a a{color:var(--accent)}
 .item .t{font-size:12px;color:var(--muted);margin-top:6px;display:flex;gap:12px;align-items:center}
+.item.req{background:var(--soft)}
+.item.req .q{color:var(--ink)}
+.topic{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.topic::before,.topic::after{content:"";flex:1;border-top:1px solid var(--rule)}
 .note{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13.5px;margin:0}
 [hidden]{display:none!important}
 </style>
@@ -88,10 +93,17 @@ button:disabled{opacity:.5;cursor:default}
   <div id="main" hidden>
     <p class="note">AI の答えは、ページの数値を探す手がかりです。滑りの良し悪しや体の状態の判断は、コーチと管理者にお任せしています。数値は公開中のページで確かめてください。<br>質問と答えは、今後の解析の参考にするため、管理者が見られるよう記録しています。</p>
 
-    <section class="card" aria-label="質問">
-      <div class="row">
-        <span class="status" id="who"></span>
-        <button class="link" id="logout" type="button" style="margin-left:auto">ログアウト</button>
+    <div class="row" style="margin:12px 0">
+      <span class="status" id="who"></span>
+      <button class="link" id="logout" type="button" style="margin-left:auto">ログアウト</button>
+    </div>
+
+    <section class="qa" id="qa" aria-label="やりとり" aria-live="polite"></section>
+
+    <section class="card" aria-label="質問" style="margin-top:16px">
+      <div class="row" id="topicRow" hidden>
+        <span class="status">続けて聞くと、前のやりとり（5 往復まで）をふまえて答えます。</span>
+        <button class="link" id="newTopic" type="button">新しい話題にする</button>
       </div>
       <div><label for="athlete">選手（選ぶと質問欄に入ります）</label><select id="athlete"><option value="">—</option></select></div>
       <div>
@@ -100,10 +112,12 @@ button:disabled{opacity:.5;cursor:default}
       </div>
       <div class="row">
         <button class="primary" id="send" type="button">質問する</button>
+        <button id="request" type="button">解析を頼む</button>
         <span class="count" id="count">0 / 400</span>
       </div>
+      <p class="status" style="margin:0">「解析を頼む」：質問欄に書いた内容を、解析の依頼として管理者にメールで送ります（AI は答えません）。今ある数値で分からないことを調べてほしいときに。</p>
       <div class="status" id="usage" aria-live="polite"></div>
-      <div>
+      <div id="exampleBox">
         <div class="status" style="margin-bottom:6px">質問の例（押すとそのまま聞きます）</div>
         <div class="examples" id="examples">
           <button type="button">12/4 午後で、上から下まで滑った本はどれですか。コブの数も教えてください。</button>
@@ -112,8 +126,6 @@ button:disabled{opacity:.5;cursor:default}
         </div>
       </div>
     </section>
-
-    <section class="qa" id="qa" aria-label="答え" style="margin-top:16px"></section>
   </div>
 </div>
 
@@ -123,7 +135,10 @@ button:disabled{opacity:.5;cursor:default}
   var API = (window.QA_CONFIG || {}).API_URL || '';
   var KEY = 'jmt_line_qa_login';
   var $ = function (id) { return document.getElementById(id); };
-  var history = [];   // サーバーが返す h（続きの質問用。最大 3 往復を送る）
+  var THREAD = 'jmt_line_qa_thread';   // このタブの間だけ、やりとりを残す（閉じれば消える）
+  var HISTORY_MAX = 5;
+  var history = [];   // サーバーが返す h（続きの質問用。最大 5 往復を送る）
+  var items = [];     // 画面に出したやりとり { kind: 'qa' | 'req' | 'topic', q, a, t }
   var busy = false;
   var login = null;   // { token, until, name }
 
@@ -155,6 +170,12 @@ button:disabled{opacity:.5;cursor:default}
       .then(function (r) { return r.json(); })
       .catch(function () { return { ok: false, message: '通信できませんでした。電波のよいところで、もう一度お試しください' }; });
   }
+  // ログイン中の操作。返事が届くまでにログインが変わっていたら null を返す（前の人の返事を、今の画面に出さない）
+  function authed(body) {
+    var t = login && login.token;
+    body.token = t;
+    return call(body).then(function (r) { return login && login.token === t ? r : null; });
+  }
   function lock(on) {
     busy = on;
     Array.prototype.forEach.call(document.querySelectorAll('button'), function (b) { if (!b.dataset.done) b.disabled = on; });   // 報告済みのボタンは押せないまま
@@ -164,18 +185,46 @@ button:disabled{opacity:.5;cursor:default}
     save(login);
     start();
   }
-  function signedOut(text) {
-    login = null;
-    save(null);
-    history = [];
+  function owner() { return login ? login.token.slice(0, 16) : ''; }   // 会話の持ち主。ログインが変わったら前の会話は出さない
+  function saveThread() {
+    if (!login) return;
+    try { sessionStorage.setItem(THREAD, JSON.stringify({ owner: owner(), history: history.slice(-HISTORY_MAX), items: items.slice(-60) })); } catch (e) { /* 残せない端末では、読み込み直すと消える */ }
+  }
+  function loadThread() {
+    history = []; items = [];
+    try {
+      var v = JSON.parse(sessionStorage.getItem(THREAD) || 'null');
+      if (v && v.owner !== owner()) { sessionStorage.removeItem(THREAD); return; }
+      if (v && Array.isArray(v.items)) { history = Array.isArray(v.history) ? v.history : []; items = v.items; }
+    } catch (e) { history = []; items = []; }
+  }
+  function clearThread() {
+    history = []; items = [];
+    try { sessionStorage.removeItem(THREAD); } catch (e) { /* 何もしない */ }
     $('qa').innerHTML = '';
+    refreshTopic();
+  }
+  function refreshTopic() {
+    var any = items.some(function (it) { return it.kind !== 'topic'; });
+    $('topicRow').hidden = !history.length;
+    $('exampleBox').hidden = any;
+  }
+  function signedOut(text) {
+    var saved = load();
+    if (!saved || !login || saved.token === login.token) save(null);   // ほかのタブで別の人が入り直していたら、その人のログインは消さない
+    login = null;
+    clearThread();
+    $('question').value = '';
+    $('count').textContent = '0 / 400';
+    $('usage').textContent = '';
+    $('athlete').length = 1;
     view('login');
     show(text || '', text ? 'info' : '');
   }
 
   // 答えの中の URL だけをリンクにする（公開ページ claude.ai のものだけ。ほかは文字のまま）
   function fillAnswer(el, text) {
-    var re = /https:\/\/claude\.ai\/[^\s）)」』、。]+/g, last = 0, m;
+    var re = /https:\/\/claude\.ai\/[A-Za-z0-9\-._~\/?#=&%]+/g, last = 0, m;
     while ((m = re.exec(text))) {
       el.appendChild(document.createTextNode(text.slice(last, m.index)));
       var a = document.createElement('a');
@@ -185,30 +234,50 @@ button:disabled{opacity:.5;cursor:default}
     }
     el.appendChild(document.createTextNode(text.slice(last)));
   }
-  function addItem(q, a) {
+  // やりとりを 1 件、いちばん下に足す（古い順に上から並ぶ）
+  function render(it) {
+    if (it.kind === 'topic') {
+      var d = document.createElement('div'); d.className = 'topic'; d.textContent = 'ここから新しい話題';
+      $('qa').appendChild(d);
+      return;
+    }
+    var q = it.q, a = it.a;
     var item = document.createElement('article');
-    item.className = 'item';
-    var pq = document.createElement('p'); pq.className = 'q'; pq.textContent = 'Q. ' + q;
+    item.className = 'item' + (it.kind === 'req' ? ' req' : '');
+    var pq = document.createElement('p'); pq.className = 'q'; pq.textContent = (it.kind === 'req' ? '解析の依頼：' : 'Q. ') + q;
     var pa = document.createElement('p'); pa.className = 'a'; fillAnswer(pa, a);
     var pt = document.createElement('div'); pt.className = 't';
     var tm = document.createElement('span');
-    tm.textContent = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    tm.textContent = it.t || '';
+    pt.appendChild(tm);
+    item.appendChild(pq); item.appendChild(pa); item.appendChild(pt);
+    $('qa').appendChild(item);
+    if (it.kind === 'req') return;
     var rep = document.createElement('button'); rep.className = 'link'; rep.type = 'button'; rep.textContent = '答えがおかしいと報告';
+    function reported() { rep.textContent = '報告しました'; rep.dataset.done = '1'; rep.disabled = true; }
+    if (it.reported) reported();
     rep.addEventListener('click', function () {
       if (rep.dataset.done || rep.dataset.sending) return;
       var what = window.prompt('どこが違うかを短く書いてください（ページの数値など）', '');
       if (what === null) return;
       rep.dataset.sending = '1';
       rep.disabled = true;
-      call({ action: 'report', token: login && login.token, question: q, answer: a, what: what }).then(function (r) {
+      authed({ action: 'report', question: q, answer: a, what: what }).then(function (r) {
         delete rep.dataset.sending;
-        if (r.ok) { rep.textContent = '報告しました'; rep.dataset.done = '1'; rep.disabled = true; }
+        if (!r) return;
+        if (r.ok) { reported(); it.reported = true; saveThread(); }
         else { rep.disabled = busy; afterError(r); }
       });
     });
-    pt.appendChild(tm); pt.appendChild(rep);
-    item.appendChild(pq); item.appendChild(pa); item.appendChild(pt);
-    $('qa').insertBefore(item, $('qa').firstChild);
+    pt.appendChild(rep);
+  }
+  function addItem(kind, q, a) {
+    var it = { kind: kind, q: q, a: a, t: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) };
+    items.push(it);
+    render(it);
+    saveThread();
+    refreshTopic();
+    $('qa').lastChild.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function afterError(r) {
     if (r.error === 'auth') { signedOut('ログインし直してください'); return; }
@@ -217,10 +286,16 @@ button:disabled{opacity:.5;cursor:default}
 
   function start() {
     view('main');
+    $('qa').innerHTML = '';
+    loadThread();
+    items.forEach(render);
+    refreshTopic();
+    if (items.length) $('question').scrollIntoView({ block: 'center' });   // 読み込み直したら、会話の続き（いちばん下）から
     $('who').textContent = (login.name || '') + ' でログイン中';
-    call({ action: 'status', token: login.token }).then(function (r) {
+    authed({ action: 'status' }).then(function (r) {
+      if (!r) return;
       if (!r.ok) { afterError(r); return; }
-      show('');
+      if (!busy) show('');
       if (typeof r.used === 'number') $('usage').textContent = '今日の質問（全体）：' + r.used + ' / ' + r.limit + ' 回';
       var sel = $('athlete');
       sel.length = 1;
@@ -232,21 +307,28 @@ button:disabled{opacity:.5;cursor:default}
     });
   }
 
+  // 送った文がそのまま残っているときだけ消す（待っている間に書いた次の質問は残す）
+  function clearSent(text) {
+    if ($('question').value.trim() !== text) return;
+    $('question').value = '';
+    $('count').textContent = '0 / 400';
+  }
   function ask(q) {
     q = String(q || '').trim();
     if (busy) return;
     if (!q) { show('質問を入力してください', 'err'); $('question').focus(); return; }
     lock(true);
     show('AI が数値を引いて答えています（20〜60 秒ほど）', 'wait');
-    call({ action: 'ask', token: login.token, question: q, history: history.slice(-3) })
+    authed({ action: 'ask', question: q, history: history.slice(-HISTORY_MAX) })
       .then(function (r) {
+        if (!r) return;
         if (!r.ok) { afterError(r); return; }
         show('');
-        addItem(q, r.answer);
         if (r.h) history.push(r.h);   // 画面に出した答えではなく、サーバーが返す h を送り返す決まり
+        history = history.slice(-HISTORY_MAX);
+        addItem('qa', q, r.answer);
         if (typeof r.used === 'number') $('usage').textContent = '今日の質問（全体）：' + r.used + ' / ' + r.limit + ' 回';
-        $('question').value = '';
-        $('count').textContent = '0 / 400';
+        clearSent(q);
       })
       .then(function () { lock(false); });
   }
@@ -296,13 +378,40 @@ button:disabled{opacity:.5;cursor:default}
     $('count').textContent = q.value.length + ' / 400';
   });
   $('send').addEventListener('click', function () { ask($('question').value); });
+  $('request').addEventListener('click', function () {
+    var w = String($('question').value || '').trim();
+    if (busy) return;
+    if (!w) { show('頼みたい解析の中身を、質問欄に書いてください', 'err'); $('question').focus(); return; }
+    if (!window.confirm('この内容を、解析の依頼として管理者にメールで送ります。よろしいですか？\n\n' + w)) return;
+    var last = null;
+    for (var i = items.length - 1; i >= 0; i--) { if (items[i].kind === 'topic') break; if (items[i].kind === 'qa') { last = items[i]; break; } }
+    lock(true);
+    show('送っています', 'wait');
+    authed({ action: 'request', what: w, context: last ? last.q : '' }).then(function (r) {
+      lock(false);
+      if (!r) return;
+      if (!r.ok) { afterError(r); return; }
+      show('');
+      addItem('req', w, r.message || '受け付けました');
+      clearSent(w);
+    });
+  });
+  $('newTopic').addEventListener('click', function () {
+    if (busy) return;
+    history = [];
+    items.push({ kind: 'topic' });
+    render(items[items.length - 1]);
+    saveThread();
+    refreshTopic();
+    $('question').focus();
+  });
   $('question').addEventListener('input', function () { $('count').textContent = $('question').value.length + ' / 400'; });
   Array.prototype.forEach.call($('examples').querySelectorAll('button'), function (b) {
     b.addEventListener('click', function () { $('question').value = b.textContent; ask(b.textContent); });
   });
 
   login = load();
-  if (login) start(); else view('login');
+  if (login) start(); else { clearThread(); view('login'); }
 })();
 </script>
 </body>
